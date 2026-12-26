@@ -12,7 +12,8 @@ await build({
   ssr: { noExternal: true, external: ['pg-native'], target: 'node' },
   build: {
     ssr: 'src/server/vercel.ts', outDir: fn, target: 'node24',
-    rollupOptions: { output: { entryFileNames: 'index.mjs' } },
+    // Semua berkas harus .mjs: Vercel membaca .js tanpa package.json sebagai CommonJS.
+    rollupOptions: { output: { entryFileNames: 'index.mjs', chunkFileNames: 'chunks/[name]-[hash].mjs' } },
   },
 });
 await mkdir(out, { recursive: true });
