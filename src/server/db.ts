@@ -1,6 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
-import { PGlite } from '@electric-sql/pglite';
-import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 
 export interface Queryable {
@@ -8,30 +6,16 @@ export interface Queryable {
 }
 export interface Db extends Queryable {
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  /** Menjalankan beberapa pernyataan SQL sekaligus, untuk skema. */
+  exec(sql: string): Promise<void>;
   close(): Promise<void>;
 }
 
-const readSchema = () => readFile(new URL('./schema.sql', import.meta.url), 'utf8');
+export const readSchema = () => readFile(new URL('./schema.sql', import.meta.url), 'utf8');
 
-/** Tanpa dataDir, database hidup di memori (dipakai tes). */
-export async function openEmbedded(dataDir?: string): Promise<Db> {
-  if (dataDir) await mkdir(dataDir, { recursive: true });
-  const lite = await PGlite.create({ dataDir, extensions: { btree_gist } });
-  await lite.exec(await readSchema());
-  return {
-    query: async <T>(sql: string, params: unknown[] = []) => (await lite.query<T>(sql, params)).rows,
-    tx: (fn) =>
-      lite.transaction((t) =>
-        fn({ query: async <T>(sql: string, params: unknown[] = []) => (await t.query<T>(sql, params)).rows }),
-      ),
-    close: () => lite.close(),
-  };
-}
-
-export async function openServer(url: string): Promise<Db> {
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+export function openServer(url: string, maxConnections = 10): Db {
+  const pool = new pg.Pool({ connectionString: url, max: maxConnections, idleTimeoutMillis: 5_000 });
   pool.on('error', (err) => console.error('Koneksi PostgreSQL terputus:', err.message));
-  await pool.query(await readSchema());
   return {
     query: async <T>(sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows as T[],
     async tx(fn) {
@@ -50,6 +34,7 @@ export async function openServer(url: string): Promise<Db> {
         client.release();
       }
     },
+    exec: async (sql) => { await pool.query(sql); },
     close: () => pool.end(),
   };
 }

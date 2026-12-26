@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
-import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import { CLOSE_HOUR, MAX_HOURS, OPEN_HOUR } from '../shared/domain.ts';
@@ -47,10 +46,10 @@ const saleBody = z.object({
 }).refine((s) => s.items.length > 0 || s.bookingId !== undefined, 'Belum ada yang dibayar.')
   .refine((s) => new Set(s.items.map((i) => i.productId)).size === s.items.length, 'Barang tercatat dua kali.');
 
-export interface AppOptions { db: Db; now?: () => Date; secureCookie?: boolean; limits?: boolean; logger?: boolean; behindProxy?: boolean }
+export interface AppOptions { db: Db; now?: () => Date; secureCookie?: boolean; limits?: boolean; logger?: boolean; behindProxy?: boolean; live?: boolean; serveWeb?: boolean }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now = () => new Date(), secureCookie = false, limits = true, logger = false, behindProxy = false } = options;
+  const { db, now = () => new Date(), secureCookie = false, limits = true, logger = false, behindProxy = false, live = true, serveWeb = true } = options;
   const app = Fastify({ logger, bodyLimit: 32_768, trustProxy: behindProxy ? (_address, hop) => hop === 0 : false });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
@@ -76,6 +75,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   app.get('/api/schedule', (req) => getSchedule(db, dateQuery.parse(req.query).date, now()));
   app.get('/api/schedule/events', (_req, reply) => {
+    // 204 memberi tahu EventSource untuk berhenti menyambung ulang.
+    if (!live) return reply.code(204).send();
     if (!feed.subscribe(reply)) throw new AppError(503, 'feed_full', 'Pembaruan langsung sedang penuh.');
   });
   app.post('/api/bookings', limit(10), async (req, reply) => {
@@ -135,8 +136,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   }, { prefix: '/api/staff' });
 
   const dist = fileURLToPath(new URL('../../dist', import.meta.url));
-  const hasWeb = existsSync(dist);
-  if (hasWeb) await app.register(fastifyStatic, { root: dist });
+  const hasWeb = serveWeb && existsSync(dist);
+  if (hasWeb) await app.register(import('@fastify/static'), { root: dist });
   app.setNotFoundHandler((req, reply) =>
     hasWeb && req.method === 'GET' && !req.url.startsWith('/api/')
       ? reply.sendFile('index.html')

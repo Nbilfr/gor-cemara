@@ -9,7 +9,7 @@ import { Board } from './Board.tsx';
 import { CourtTicket } from './CourtTicket.tsx';
 import { dayName, dayNumber, fullDate, range, rupiah, venueToday } from './format.ts';
 
-const REFRESH_MS = 60_000; // cadangan bila siaran langsung terputus
+const REFRESH_MS = 30_000; // cadangan bila siaran langsung terputus
 
 export function Booking() {
   const [date, setDate] = useState(venueToday);

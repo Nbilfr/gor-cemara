@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"node --watch src/server/index.ts\" \"vite\"",
     "build": "vite build",
+    "build:vercel": "node src/server/migrate.ts && node scripts/build-vercel.ts",
     "start": "node src/server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\""

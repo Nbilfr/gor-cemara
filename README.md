@@ -47,7 +47,7 @@ Setiap nota membawa `requestId`. Permintaan kedua dengan ID yang sama menerima n
 
 ### Jadwal di layar orang lain
 
-Server mengirim tanggal yang berubah lewat server-sent events, lalu browser mengambil ulang jadwal tanggal itu. Kalau koneksinya putus, jadwal tetap diambil tiap menit.
+Server mengirim tanggal yang berubah lewat server-sent events, lalu browser mengambil ulang jadwal tanggal itu. Kalau koneksinya putus, jadwal tetap diambil tiap 30 detik. Di Vercel siaran ini dimatikan karena fungsinya tidak terus hidup, jadi hanya pengambilan berkala yang berjalan.
 
 ### Data pemesan
 
@@ -62,6 +62,10 @@ npm run typecheck
 
 Tes API memakai PGlite di memori. PGlite hanya punya satu koneksi, jadi tes booking serentak memeriksa constraint-nya, belum perilaku banyak koneksi di server PostgreSQL.
 
+## Memasang di Vercel
+
+Hubungkan database PostgreSQL (misalnya Neon) supaya `DATABASE_URL` terisi, lalu tambahkan `STAFF_USERNAME`, `STAFF_PASSWORD`, dan `DEMO_DATA=1` kalau ingin data contoh. `npm run build:vercel` menyiapkan skema dan menyusun hasil build.
+
 ## Yang belum ada
 
 - QRIS dicatat manual, belum tersambung ke penyedia pembayaran.
@@ -69,3 +73,4 @@ Tes API memakai PGlite di memori. PGlite hanya punya satu koneksi, jadi tes book
 - Booking yang sudah lunas belum bisa dikembalikan uangnya.
 - Kasir dan pemilik memakai akun yang sama.
 - Siaran jadwal hanya bekerja untuk satu proses server.
+- Batas percobaan login dihitung per proses, jadi lebih longgar di Vercel.

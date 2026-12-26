@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/app.ts';
-import { openEmbedded, type Db } from '../src/server/db.ts';
-import { seedCatalog, seedStaff } from '../src/server/seed.ts';
+import type { Db } from '../src/server/db.ts';
+import { openEmbedded } from '../src/server/embedded.ts';
+import { seedCatalog, seedDemo, seedStaff } from '../src/server/seed.ts';
 
 const DATE = '2027-01-06';
 const password = randomUUID();
@@ -145,4 +146,17 @@ test('perubahan jadwal disiarkan ke halaman yang terbuka', async () => {
   await book();
   assert.equal((await reader.read()).value, `data: ${DATE}\n\n`);
   abort.abort();
+});
+
+test('data demo mengisi laporan dan aman dijalankan ulang', async () => {
+  const count = async () => (await db.query('select id from bookings union all select id from sales')).length;
+  await seedDemo(db, DATE);
+  const first = await count();
+  await seedDemo(db, DATE);
+  assert.equal(await count(), first);
+  await seedDemo(db, '2027-01-07');
+  assert.ok((await count()) > first);
+  const report = await staffGet('report?days=28');
+  assert.ok(report.daily.every((d: { court: number }) => d.court > 0));
+  assert.ok(report.previousRevenue > 0);
 });
