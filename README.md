@@ -2,6 +2,8 @@
 
 Booking lapangan badminton, kasir, dan laporan pemilik dalam satu aplikasi. Proyek demo: GOR-nya fiktif, datanya simulasi.
 
+Coba langsung: https://gor-cemara.vercel.app
+
 | Alamat | Untuk | Fungsi |
 | --- | --- | --- |
 | `/` | Pemain | Lihat jam kosong, pesan 1-3 jam, terima kode booking |
