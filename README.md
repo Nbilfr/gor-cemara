@@ -64,7 +64,7 @@ Tes API memakai PGlite di memori. PGlite hanya punya satu koneksi, jadi tes book
 
 ## Memasang di Vercel
 
-Hubungkan database PostgreSQL (misalnya Neon) supaya `DATABASE_URL` terisi, lalu tambahkan `STAFF_USERNAME`, `STAFF_PASSWORD`, dan `DEMO_DATA=1` kalau ingin data contoh. `npm run build:vercel` menyiapkan skema dan menyusun hasil build.
+Hubungkan database PostgreSQL (misalnya Neon) supaya `DATABASE_URL` terisi, lalu tambahkan `STAFF_USERNAME`, `STAFF_PASSWORD`, dan `DEMO_DATA=1` kalau ingin data contoh. Tanpa password, halaman staf tetap terkunci. `npm run build:vercel` menyiapkan skema dan menyusun hasil build.
 
 ## Yang belum ada
 
