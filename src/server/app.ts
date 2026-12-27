@@ -14,6 +14,7 @@ import { venueTime } from './clock.ts';
 import { traced, type Db } from './db.ts';
 import { AppError } from './errors.ts';
 import { ScheduleFeed } from './events.ts';
+import { exportQris } from './export.ts';
 import type { Midtrans } from './midtrans.ts';
 import { Payments } from './payments.ts';
 import { getReport } from './report.ts';
@@ -183,6 +184,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     staff.get('/report', (req) => {
       const { days } = z.object({ days: z.enum(['7', '28']) }).parse(req.query);
       return getReport(db, Number(days), venueTime(now()).today);
+    });
+    staff.get('/qris.csv', async (req, reply) => {
+      const { days } = z.object({ days: z.enum(['7', '28']) }).parse(req.query);
+      const { name, csv } = await exportQris(db, Number(days), venueTime(now()).today);
+      return reply.type('text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}"`).header('cache-control', 'private, no-store').send(csv);
     });
     staff.post('/sales', async (req, reply) =>
       reply.code(201).send(await createSale(db, saleBody.parse(req.body), now())));

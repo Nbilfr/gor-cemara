@@ -60,6 +60,7 @@ function ReportPage({ onExpired }: StaffSession) {
             {([7, 28] as const).map((d) => <button key={d} type="button" aria-pressed={d === days} onClick={() => setDays(d)}>{d} hari</button>)}
           </div>
           {error && <p className="error" role="alert">{error}</p>}
+          <p className="export"><a href={`/api/staff/qris.csv?days=${days}`} download>Unduh penjualan QRIS (CSV)</a> untuk dicocokkan dengan mutasi bank di <a href="https://selisih-omega.vercel.app">Selisih</a>.</p>
         </section>
 
         <section>

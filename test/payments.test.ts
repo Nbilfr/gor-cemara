@@ -198,3 +198,20 @@ test('konfigurasi setengah jadi ditolak saat start', () => {
   assert.throws(() => midtransFromEnv({ MIDTRANS_SERVER_KEY: 'a', MIDTRANS_SIGNATURE_KEY: 'b', MIDTRANS_MODE: 'live' }), /sandbox atau production/);
   assert.equal(midtransFromEnv({ MIDTRANS_SERVER_KEY: 'a', MIDTRANS_SIGNATURE_KEY: 'b' })!.mode, 'sandbox');
 });
+
+test('penjualan QRIS diekspor dengan order id Midtrans, tanpa yang tunai atau harus dikembalikan', async () => {
+  const id = await order();
+  minutes(3); midtrans.set(id, 'settlement');
+  await notify(midtrans.notification(id));
+  for (const method of ['qris', 'cash']) {
+    await db.query("insert into sales (request_id, method, total, received, sold_on, created_at) values ($1, $2, 5000, 5000, $3, '2027-01-06T04:00:00Z')", [randomUUID(), method, DATE]);
+  }
+  const res = await app.inject({ url: '/api/staff/qris.csv?days=7', cookies });
+  assert.match(String(res.headers['content-type']), /text\/csv/);
+  const [header, online, desk, ...rest] = res.body.split('\n');
+  assert.equal(header, 'no_nota,waktu,nominal,ref_qris');
+  assert.match(online!, new RegExp(`^GOR-\\d+,2027-01-06 10:03:00,140000,${id}$`));
+  assert.match(desk!, /^GOR-\d+,2027-01-06 11:00:00,5000,$/);
+  assert.deepEqual(rest, ['']);
+  assert.equal((await app.inject({ url: '/api/staff/qris.csv?days=7' })).statusCode, 401);
+});

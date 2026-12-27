@@ -40,6 +40,8 @@ What happens to a payment:
 
 The code is in [`midtrans.ts`](src/server/midtrans.ts) and [`payments.ts`](src/server/payments.ts).
 
+The owner report can export QRIS sales as CSV ([`export.ts`](src/server/export.ts)). [Selisih](https://github.com/Nbilfr/selisih) recognises the file and matches it against the settlement report and the bank statement, using the Midtrans order id as the reference. QRIS taken at the desk has no reference, so Selisih matches those by amount and time.
+
 ## Two people, one court
 
 The app never asks "is this hour free?" before saving, because two requests can both be told yes. The database refuses the overlap instead:
@@ -85,7 +87,7 @@ npm test
 npm run typecheck
 ```
 
-There are 36 tests, and 18 of them cover payments: forged signatures, wrong amounts, repeated notifications, late payments, lost replies and Midtrans being down. They run on an in-memory PGlite, which has a single connection. They prove the constraint works, but not how it behaves under many parallel connections to a PostgreSQL server.
+The payment tests cover forged signatures, wrong amounts, repeated notifications, late payments, lost replies and Midtrans being down. They run on an in-memory PGlite, which has a single connection. They prove the constraint works, but not how it behaves under many parallel connections to a PostgreSQL server.
 
 ## Limits
 
