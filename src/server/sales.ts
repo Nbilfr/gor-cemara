@@ -14,6 +14,16 @@ export interface NewSale {
 export const listProducts = (db: Db) =>
   db.query<Product>('select id, name, price, stock from products order by id');
 
+/** Menambah barang, atau memperbarui harga dan stok kalau namanya sudah ada. */
+export async function saveProduct(db: Db, p: { name: string; price: number; stock: number }): Promise<void> {
+  await db.tx(async (q) => {
+    await q.query('lock table products in exclusive mode'); // nomor barang berikutnya tidak boleh diambil dua kasir
+    await q.query(
+      `insert into products (id, name, price, stock) select coalesce(max(id), 0) + 1, $1, $2, $3 from products
+       on conflict (name) do update set price = excluded.price, stock = excluded.stock`, [p.name, p.price, p.stock]);
+  });
+}
+
 async function findSale(q: Queryable, requestId: string): Promise<SaleReceipt | undefined> {
   const [sale] = await q.query<SaleReceipt>(
     `select id, total, received, received - total as change, method from sales where request_id = $1`, [requestId]);

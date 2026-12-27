@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import {
-  addDays, BOOKING_WINDOW_DAYS, bookingTotal, isBusy, MAX_HOURS, nextSelection,
-  type BookingReceipt, type Schedule, type Selection,
+  addDays, BOOKING_WINDOW_DAYS, bookingTotal, isBusy, MAX_HOURS, nextSelection, QRIS_MINUTES,
+  type BookingReceipt, type NewPayment, type Schedule, type Selection,
 } from '../shared/domain.ts';
 import { api, ApiError, messageOf } from './api.ts';
 import { Board } from './Board.tsx';
@@ -17,11 +17,13 @@ export function Booking() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [method, setMethod] = useState<'venue' | 'qris'>('qris');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
   const [live, setLive] = useState(false);
+  const navigate = useNavigate();
   const formRef = useRef<HTMLElement>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -57,6 +59,7 @@ export function Booking() {
 
   const today = venueToday();
   const shown = schedule?.date === date ? schedule : null;
+  const online = shown !== null && shown.online !== 'off';
   const court = shown?.courts.find((c) => c.id === selection?.courtId);
 
   function changeDate(next: string) {
@@ -68,7 +71,11 @@ export function Booking() {
     if (!selection || sending) return;
     setSending(true); setError('');
     try {
-      setReceipt(await api<BookingReceipt>('/bookings', { method: 'POST', body: { ...selection, date, name, phone } }));
+      const made = await api<BookingReceipt & { payment?: NewPayment }>('/bookings', {
+        method: 'POST', body: { ...selection, date, name, phone, payment: online ? method : 'venue' },
+      });
+      if (made.payment) { void navigate(`/bayar/${made.payment.orderId}`); return; }
+      setReceipt(made);
       setSelection(null);
       await load();
     } catch (err) {
@@ -114,11 +121,18 @@ export function Booking() {
             <h2>{court.name}, {range(selection.startHour, selection.endHour)}</h2>
             <label>Nama<input required minLength={2} maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label>Nomor WhatsApp<input required type="tel" autoComplete="tel" placeholder="0812…" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+            {online && (
+              <fieldset className="methods">
+                <legend>Cara bayar</legend>
+                <label><input type="radio" name="payment" checked={method === 'qris'} onChange={() => setMethod('qris')} />QRIS sekarang</label>
+                <label><input type="radio" name="payment" checked={method === 'venue'} onChange={() => setMethod('venue')} />Di tempat</label>
+              </fieldset>
+            )}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="primary" disabled={sending}>
               {sending ? 'Memesan…' : `Pesan lapangan, ${rupiah(bookingTotal(date, selection.startHour, selection.endHour))}`}
             </button>
-            <p className="hint">Bayar di kasir saat datang.</p>
+            <p className="hint">{online && method === 'qris' ? `Jam ini ditahan ${QRIS_MINUTES} menit sampai kamu selesai membayar.` : 'Bayar di kasir saat datang.'}</p>
           </form>
         ) : (
           <>

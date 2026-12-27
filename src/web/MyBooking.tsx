@@ -30,8 +30,9 @@ export function MyBooking() {
       {booking ? (
         <div className="ticket" aria-live="polite">
           <CourtTicket booking={booking} cancelled={booking.status === 'cancelled'} />
-          {booking.status === 'cancelled' && <p>Booking dibatalkan. Jamnya sudah dibuka lagi untuk orang lain.</p>}
+          {booking.status === 'cancelled' && <p>Booking ini batal. Jamnya sudah dibuka lagi untuk orang lain.{booking.orderId && <> <Link to={`/bayar/${booking.orderId}`}>Lihat status pembayaran</Link></>}</p>}
           {booking.status === 'paid' && <p>Lunas, {rupiah(booking.total)}. Sampai jumpa di lapangan.</p>}
+          {booking.status === 'held' && booking.orderId && <p>Jam ini ditahan sampai QRIS dibayar. <Link to={`/bayar/${booking.orderId}`}>Lanjutkan pembayaran {rupiah(booking.total)}</Link></p>}
           {booking.status === 'booked' && <p>Bayar di tempat: <b>{rupiah(booking.total)}</b></p>}
           {error && <p className="error" role="alert">{error}</p>}
           {booking.cancellable ? (

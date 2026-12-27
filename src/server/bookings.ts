@@ -7,6 +7,8 @@ import { venueTime } from './clock.ts';
 import { hasPgCode, type Db } from './db.ts';
 import { AppError } from './errors.ts';
 
+/** Booking yang menunggu QRIS: jamnya ditahan sampai holdUntil. */
+export interface Hold { orderId: string; expiresAt: Date; holdUntil: Date }
 export interface NewBooking {
   courtId: number; date: string; startHour: number; endHour: number; name: string; phone: string;
 }
@@ -16,17 +18,18 @@ const makeCode = () =>
   Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 
 /** Jadwal publik: tidak pernah memuat nama atau nomor pemesan. */
-export async function getSchedule(db: Db, date: string, now: Date): Promise<Schedule> {
+export async function getSchedule(db: Db, date: string, now: Date): Promise<Omit<Schedule, 'online'>> {
   const [courts, busy] = await Promise.all([
     db.query<Court>('select id, name from courts order by id'),
     db.query<BusySlot>(
       `select court_id as "courtId", start_hour as "startHour", end_hour as "endHour"
-       from bookings where play_date = $1 and status <> 'cancelled' order by court_id, start_hour`, [date]),
+       from bookings where play_date = $1 and status <> 'cancelled' and not (status = 'held' and hold_until <= $2)
+       order by court_id, start_hour`, [date, now.toISOString()]),
   ]);
   return { date, ...venueTime(now), courts, busy };
 }
 
-export async function createBooking(db: Db, input: NewBooking, now: Date): Promise<BookingReceipt> {
+export async function createBooking(db: Db, input: NewBooking, now: Date, hold?: Hold): Promise<BookingReceipt> {
   const { today, currentHour } = venueTime(now);
   if (input.date < today || (input.date === today && input.startHour <= currentHour))
     throw new AppError(422, 'slot_passed', 'Jam itu sudah lewat. Pilih jam berikutnya.');
@@ -41,9 +44,14 @@ export async function createBooking(db: Db, input: NewBooking, now: Date): Promi
     const code = makeCode();
     try {
       await db.query(
-        `insert into bookings (code, court_id, play_date, start_hour, end_hour, customer_name, phone, total)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [code, court.id, input.date, input.startHour, input.endHour, input.name, input.phone, total]);
+        `with b as (
+           insert into bookings (code, court_id, play_date, start_hour, end_hour, customer_name, phone, total, status, hold_until)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id, total
+         )
+         insert into payments (order_id, booking_id, amount, expires_at)
+         select $11::text, b.id, b.total, $12::timestamptz from b where $11::text is not null`,
+        [code, court.id, input.date, input.startHour, input.endHour, input.name, input.phone, total,
+          hold ? 'held' : 'booked', hold?.holdUntil.toISOString() ?? null, hold?.orderId ?? null, hold?.expiresAt.toISOString() ?? null]);
       return {
         code, courtName: court.name, date: input.date,
         startHour: input.startHour, endHour: input.endHour, total,
@@ -75,27 +83,19 @@ export async function cancelBooking(db: Db, id: number): Promise<string> {
 
 export interface BookingKey { code: string; phone: string }
 
-async function findOwn(db: Db, key: BookingKey, now: Date): Promise<OwnBooking & { id: number }> {
+export async function findOwn(db: Db, key: BookingKey, now: Date): Promise<OwnBooking & { id: number }> {
   const [row] = await db.query<Omit<OwnBooking, 'cancellable'> & { id: number }>(
     `select b.id, b.code, c.name as "courtName", b.play_date::text as date, b.start_hour as "startHour",
-            b.end_hour as "endHour", b.total, b.status
-     from bookings b join courts c on c.id = b.court_id where b.code = $1 and b.phone = $2`, [key.code, key.phone]);
+            b.end_hour as "endHour", b.total, b.status, p.order_id as "orderId"
+     from bookings b join courts c on c.id = b.court_id left join payments p on p.booking_id = b.id where b.code = $1 and b.phone = $2`, [key.code, key.phone]);
   // Pesan yang sama untuk kode salah dan nomor salah, supaya kode tidak bisa ditebak satu per satu.
   if (!row) throw new AppError(404, 'booking_not_found', 'Booking tidak ditemukan. Periksa kode dan nomor WhatsApp.');
   const { today, currentHour } = venueTime(now);
   const hoursLeft = (Date.parse(row.date) - Date.parse(today)) / 3_600_000 + row.startHour - currentHour;
-  return { ...row, cancellable: row.status === 'booked' && hoursLeft > CANCEL_NOTICE_HOURS };
+  return { ...row, cancellable: row.status === 'held' || (row.status === 'booked' && hoursLeft > CANCEL_NOTICE_HOURS) };
 }
 
 export async function lookUpBooking(db: Db, key: BookingKey, now: Date): Promise<OwnBooking> {
   const { id: _id, ...own } = await findOwn(db, key, now);
   return own;
-}
-
-export async function cancelOwnBooking(db: Db, key: BookingKey, now: Date): Promise<OwnBooking> {
-  const { id, ...own } = await findOwn(db, key, now);
-  if (!own.cancellable)
-    throw new AppError(409, 'too_late', `Booking ini tidak bisa dibatalkan sendiri. Batasnya lebih dari ${CANCEL_NOTICE_HOURS} jam sebelum main dan belum dibayar.`);
-  await cancelBooking(db, id);
-  return { ...own, status: 'cancelled', cancellable: false };
 }

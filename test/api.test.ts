@@ -4,8 +4,9 @@ import { after, before, beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/app.ts';
 import type { Db } from '../src/server/db.ts';
+import { removeFabricatedData } from '../src/server/cleanup.ts';
 import { openEmbedded } from '../src/server/embedded.ts';
-import { seedCatalog, seedDemo, seedStaff } from '../src/server/seed.ts';
+import { seedCourts, seedStaff } from '../src/server/seed.ts';
 
 const DATE = '2027-01-06';
 const password = randomUUID();
@@ -28,8 +29,9 @@ before(async () => {
   cookies = { gor_session: res.cookies[0]!.value };
 });
 beforeEach(async () => {
-  await db.query('truncate sale_items, sales, bookings, products, courts');
-  await seedCatalog(db);
+  await db.query('truncate sale_items, sales, payments, bookings, products, courts');
+  await seedCourts(db);
+  await db.query(`insert into products (id, name, price, stock) values (1,'Kok satuan',12000,60),(8,'Handuk kecil',25000,3)`);
 });
 after(async () => { await app.close(); await db.close(); });
 
@@ -148,15 +150,37 @@ test('perubahan jadwal disiarkan ke halaman yang terbuka', async () => {
   abort.abort();
 });
 
-test('data demo mengisi laporan dan aman dijalankan ulang', async () => {
-  const count = async () => (await db.query('select id from bookings union all select id from sales')).length;
-  await seedDemo(db, DATE);
-  const first = await count();
-  await seedDemo(db, DATE);
-  assert.equal(await count(), first);
-  await seedDemo(db, '2027-01-07');
-  assert.ok((await count()) > first);
-  const report = await staffGet('report?days=28');
-  assert.ok(report.daily.every((d: { court: number }) => d.court > 0));
-  assert.ok(report.previousRevenue > 0);
+test('kasir mengisi barang sendiri, nama yang sama diperbarui', async () => {
+  const save = (payload: object) => app.inject({ method: 'POST', url: '/api/staff/products', cookies, payload });
+  assert.equal((await save({ name: 'Grip', price: 15_000, stock: 10 })).statusCode, 204);
+  assert.equal((await save({ name: 'Grip', price: 17_000, stock: 4 })).statusCode, 204);
+  assert.equal((await save({ name: 'Grip', price: -1, stock: 4 })).statusCode, 400);
+  const grips = (await staffGet('products')).filter((p: { name: string }) => p.name === 'Grip');
+  assert.deepEqual(grips, [{ id: 9, name: 'Grip', price: 17_000, stock: 4 }]);
+});
+
+test('data karangan versi lama dihapus tanpa menyentuh booking asli', async () => {
+  const add = async (code: string, date: string, phone: string) => (await db.query<{ id: number }>(
+    `insert into bookings (code, court_id, play_date, start_hour, end_hour, customer_name, phone, total, status)
+     values ($1, 1, $2, 18, 20, 'Tes', $3, 140000, 'paid') returning id`, [code, date, phone]))[0]!.id;
+  const sale = async (bookingId: number, product: number) => {
+    const [s] = await db.query<{ id: number }>(`insert into sales (request_id, booking_id, method, total, received, sold_on)
+      values ($1, $2, 'qris', 140000, 140000, '2027-01-02') returning id`, [randomUUID(), bookingId]);
+    await db.query('insert into sale_items values ($1, $2, 1, 12000)', [s!.id, product]);
+  };
+  await sale(await add('SIM27010203', '2027-01-02', '081200000000'), 8);
+  await add('D2701063', '2027-01-03', '081200000000');
+  await add('SIM00001', '2026-11-01', '081200000000'); // dua format dari versi paling awal
+  await add('D12272', '2026-12-27', '081200000002');
+  await add('D23456', '2026-12-28', '081200000002'); // bisa saja kode asli
+  await sale(await add('DAB234', '2027-01-04', '081200000000'), 1);
+  await add('SIM27010204', '2027-01-05', '081311112222');
+  assert.equal(await removeFabricatedData(db), 4);
+  assert.equal(await removeFabricatedData(db), 0);
+  assert.deepEqual((await db.query<{ code: string }>('select code from bookings order by code')).map((r) => r.code), ['D23456', 'DAB234', 'SIM27010204']);
+  await assert.rejects(add('SIM27010205', '2027-01-06', '081200000000'), { code: '23514' }); // tidak bisa diisi ulang
+  assert.equal((await book({ courtId: 3 })).statusCode, 201);
+  await db.query(`delete from bookings where court_id = 3`);
+  assert.equal((await db.query('select id from sales')).length, 1);
+  assert.deepEqual((await staffGet('products')).map((p: { id: number }) => p.id), [1]); // masih dipakai penjualan asli
 });

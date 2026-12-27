@@ -16,6 +16,7 @@
 body, h1, h2, p, ul, dl, dd, fieldset { margin: 0; padding: 0; }
 ul { list-style: none; }
 fieldset { border: 0; }
+legend { padding: 0; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; }
 button:disabled { cursor: not-allowed; }
@@ -75,7 +76,7 @@ input:not([type='radio']) { width: 100%; height: 48px; padding: 0 12px; border: 
 .board .last { border-right-width: 3px; }
 .slot { font-weight: 600; }
 .slot:hover:not(:disabled) { background: #1d7354; }
-.slot:disabled { background: var(--mat-deep); }
+.slot:disabled { background: var(--mat-deep); color: #8fb3a3; font-weight: 400; font-size: .85rem; }
 .slot.chosen, .slot.chosen:hover { background: var(--line); color: var(--mat); font-weight: 800; }
 .slot:focus-visible { outline-color: #fff; outline-offset: -6px; }
 .slot.chosen:focus-visible { outline-color: var(--mat); }
@@ -86,6 +87,26 @@ input:not([type='radio']) { width: 100%; height: 48px; padding: 0 12px; border: 
 }
 .net span { background: var(--mat-deep); padding: 0 12px; font-size: .9rem; font-weight: 600; }
 .jump { display: none; }
+
+/* Bayar QRIS */
+.methods { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.methods legend { font-weight: 600; margin-bottom: 4px; }
+.methods label { display: flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 400; }
+.pay { display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; min-height: 100dvh; }
+.pay-info { padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+.pay-info h1 { margin-top: 28px; }
+.pay-info > p, .pay-info > div { max-width: 44ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 16px 48px; }
+.facts dd { font-size: 2.2rem; line-height: 1.1; font-weight: 800; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+.facts .late { color: var(--red); }
+.pay-mat { background: var(--mat); color: var(--line); padding: 40px 32px; display: grid; gap: 24px; align-content: center; justify-items: center; }
+.pay-mat :focus-visible { outline-color: #fff; }
+.pay-mat .court-ticket { width: min(100%, 620px); }
+.pay-mat > p { width: min(100%, 420px); }
+.trial { border: 2px solid var(--line); padding: 12px 14px; }
+.qr { width: min(100%, 420px); aspect-ratio: 1; background: #fff; color: var(--ink); display: grid; place-items: center; text-align: center; padding: 20px; }
+.qr img { width: 100%; height: 100%; object-fit: contain; }
+.qr button { text-decoration: underline; font-weight: 700; min-height: 44px; }
 
 /* Kasir */
 .gate { max-width: 380px; margin: 0 auto; padding: 14vh 20px 40px; display: grid; gap: 18px; }
@@ -112,6 +133,12 @@ small { font-size: .85rem; color: var(--muted); font-weight: 400; display: block
 .actions button { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 2px; font-weight: 600; }
 .actions button:hover { background: #edf2ef; }
 .actions .quiet { border-color: transparent; color: var(--muted); font-weight: 400; }
+.held { color: var(--muted); align-self: center; }
+.rows:empty, .goods:empty { display: none; }
+.refunds li:last-child { border-bottom: 0; }
+.refunds { border: 2px solid var(--red); padding: 16px 18px 4px; }
+.stock { margin-top: 12px; }
+.stock form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: end; margin: 8px 0; }
 .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); border: solid var(--rule); border-width: 1px 0 0 1px; margin-top: 10px; }
 .goods button { width: 100%; height: 100%; padding: 12px 14px; text-align: left; display: grid; border: solid var(--rule); border-width: 0 1px 1px 0; }
 .goods button:hover:not(:disabled) { background: #edf2ef; }
@@ -175,6 +202,13 @@ summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
   .hour { font-size: .8rem; }
   .net { margin: 0 -6px; }
   .order { padding: 24px 16px; }
+  .pay { display: block; }
+  .pay-info { padding: 20px 16px 24px; gap: 16px; }
+  .pay-info h1 { margin-top: 8px; }
+  .pay-mat { padding: 24px 16px 32px; }
+  .qr { width: min(100%, 340px); padding: 14px; }
+  .stock form { grid-template-columns: 1fr 1fr; }
+  .stock form > :is(:first-child, button) { grid-column: 1 / -1; }
   .jump { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: fixed; inset: auto 0 0; z-index: 2; min-height: 60px; padding: 8px 16px; background: var(--red); color: #fff; text-align: left; }
   .desk { display: block; }
   .desk-head, .desk-lists { padding: 20px 16px; }

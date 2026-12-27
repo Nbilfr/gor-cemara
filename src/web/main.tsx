@@ -7,6 +7,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { Booking } from './Booking.tsx';
 import { Cashier } from './Cashier.tsx';
 import { MyBooking } from './MyBooking.tsx';
+import { Payment } from './Payment.tsx';
 import { OwnerReport } from './OwnerReport.tsx';
 
 function NotFound() {
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Booking />} />
+        <Route path="/bayar/:orderId" element={<Payment />} />
         <Route path="/kasir" element={<Cashier />} />
         <Route path="/booking" element={<MyBooking />} />
         <Route path="/laporan" element={<OwnerReport />} />

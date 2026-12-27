@@ -39,7 +39,7 @@ export function Board({ schedule, selection, onPick }: Props) {
             aria-label={`${c.name}, ${range(h, h + 1)}, ${gone ? 'sudah lewat' : `Rp${hourlyRate(date, h)}`}`}
             onClick={() => onPick(c.id, h)}
           >
-            {gone ? '' : thousands(hourlyRate(date, h))}
+            {gone ? 'Lewat' : thousands(hourlyRate(date, h))}
           </button>
         );
       }))}

@@ -39,6 +39,7 @@ function ReportPage({ onExpired }: StaffSession) {
   const total = report.daily.reduce((sum, d) => sum + d.court + d.goods, 0);
   const max = Math.max(1, ...report.daily.map((d) => d.court + d.goods));
   const maxHour = Math.max(0.01, ...report.hours.map((h) => h.occupancy));
+  const played = report.hours.some((h) => h.occupancy > 0);
   const quietest = report.hours.reduce((a, b) => (b.occupancy < a.occupancy ? b : a));
   const picked = active === null ? undefined : report.daily[active];
 
@@ -53,7 +54,7 @@ function ReportPage({ onExpired }: StaffSession) {
           <div>
             <p>Uang masuk, {fullDate(report.from)} sampai {fullDate(report.to)}</p>
             <strong>{rupiah(total)}</strong>
-            <p>{comparison(total, report.previousRevenue, report.daily.length)}</p>
+            <p>{total === 0 && report.previousRevenue === 0 ? 'Belum ada penjualan. Laporan terisi mulai besok setelah transaksi pertama.' : comparison(total, report.previousRevenue, report.daily.length)}</p>
           </div>
           <div className="period" role="group" aria-label="Periode">
             {([7, 28] as const).map((d) => <button key={d} type="button" aria-pressed={d === days} onClick={() => setDays(d)}>{d} hari</button>)}
@@ -93,7 +94,7 @@ function ReportPage({ onExpired }: StaffSession) {
 
         <section>
           <h2>Lapangan terisi per jam</h2>
-          <p className="hint">Paling sepi jam {clock(quietest.hour)}, cocok untuk promo.</p>
+          <p className="hint">{played ? `Paling sepi jam ${clock(quietest.hour)}.` : 'Belum ada booking pada periode ini.'}</p>
           <ul className="hours-chart">
             {report.hours.map((h) => (
               <li key={h.hour}><span>{clock(h.hour)}</span><span><i style={{ width: `${(h.occupancy / maxHour) * 100}%` }} /></span><b>{percent(h.occupancy)}</b></li>

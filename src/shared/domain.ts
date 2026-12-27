@@ -6,16 +6,27 @@ export const BOOKING_WINDOW_DAYS = 14;
 /** Pemain boleh membatalkan sendiri paling lambat sekian jam sebelum main. */
 export const CANCEL_NOTICE_HOURS = 3;
 
+/** Lama QR berlaku, sekaligus lama jam ditahan untuk pembayar. */
+export const QRIS_MINUTES = 15;
+
 const DAY_RATE = 45_000;
 const PEAK_RATE = 70_000;
 
 export interface Court { id: number; name: string }
 export interface BusySlot { courtId: number; startHour: number; endHour: number }
-export interface Schedule { date: string; today: string; currentHour: number; courts: Court[]; busy: BusySlot[] }
+export interface Schedule { date: string; today: string; currentHour: number; courts: Court[]; busy: BusySlot[]; online: PaymentMode }
 export interface BookingReceipt {
   code: string; courtName: string; date: string; startHour: number; endHour: number; total: number;
 }
-export type BookingStatus = 'booked' | 'paid' | 'cancelled';
+/** Mode akun Midtrans yang terpasang; 'off' berarti hanya bayar di tempat. */
+export type PaymentMode = 'off' | 'sandbox' | 'production';
+export interface NewPayment { orderId: string; expiresAt: string }
+export interface PaymentView {
+  orderId: string; mode: PaymentMode; status: 'pending' | 'settled' | 'expired' | 'refund_due' | 'refunded';
+  qrUrl: string | null; expiresAt: string; secondsLeft: number; booking: BookingReceipt;
+}
+export interface RefundDue { orderId: string; amount: number; transactionId: string; code: string; customerName: string; phone: string; date: string }
+export type BookingStatus = 'held' | 'booked' | 'paid' | 'cancelled';
 export interface StaffBooking extends BookingReceipt {
   id: number; customerName: string; phone: string; status: BookingStatus;
 }
@@ -23,7 +34,7 @@ export interface Product { id: number; name: string; price: number; stock: numbe
 export type PaymentMethod = 'cash' | 'qris';
 export interface SaleReceipt { id: number; total: number; received: number; change: number; method: PaymentMethod }
 export interface DaySummary { revenue: number; transactions: number; courtHours: number }
-export interface OwnBooking extends BookingReceipt { status: BookingStatus; cancellable: boolean }
+export interface OwnBooking extends BookingReceipt { status: BookingStatus; cancellable: boolean; orderId: string | null }
 export interface Report {
   from: string; to: string; previousRevenue: number;
   daily: { date: string; court: number; goods: number }[];

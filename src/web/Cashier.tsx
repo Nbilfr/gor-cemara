@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { DaySummary, PaymentMethod, Product, SaleReceipt, StaffBooking } from '../shared/domain.ts';
+import type { DaySummary, PaymentMethod, Product, RefundDue, SaleReceipt, StaffBooking } from '../shared/domain.ts';
 import { api, ApiError, messageOf } from './api.ts';
 import { fullDate, range, rupiah, venueToday } from './format.ts';
 import { StaffGate, type StaffSession } from './StaffGate.tsx';
 
 export const Cashier = () => <StaffGate title="Kasir GOR Cemara">{(session) => <Desk {...session} />}</StaffGate>;
 
-interface DeskData { bookings: StaffBooking[]; products: Product[]; summary: DaySummary }
+const REFRESH_MS = 30_000; // pembayaran QRIS masuk tanpa campur tangan kasir
+
+interface DeskData { bookings: StaffBooking[]; products: Product[]; summary: DaySummary; refunds: RefundDue[] }
 
 function Desk({ user, onExpired, onLogout }: StaffSession) {
   const [data, setData] = useState<DeskData | null>(null);
@@ -28,15 +30,21 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
 
   const load = useCallback(async () => {
     try {
-      const [bookings, products, summary] = await Promise.all([
-        api<StaffBooking[]>(`/staff/bookings?date=${date}`),
+      // Daftar booking membereskan QRIS yang lewat waktu, jadi dibaca lebih dulu dari angka lainnya.
+      const bookings = await api<StaffBooking[]>(`/staff/bookings?date=${date}`);
+      const [products, summary, refunds] = await Promise.all([
         api<Product[]>('/staff/products'),
         api<DaySummary>(`/staff/summary?date=${date}`),
+        api<RefundDue[]>('/staff/refunds'),
       ]);
-      setData({ bookings, products, summary });
+      setData({ bookings, products, summary, refunds });
     } catch (err) { fail(err); }
   }, [date, fail]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
 
   if (!data) return (
     <main className="gate">
@@ -86,6 +94,12 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
     } catch (err) { fail(err); }
   }
 
+  async function markRefunded(r: RefundDue) {
+    if (!confirm(`Uang ${rupiah(r.amount)} sudah dikembalikan ke ${r.customerName}?`)) return;
+    setError('');
+    try { await api(`/staff/refunds/${r.orderId}`, { method: 'POST' }); await load(); } catch (err) { fail(err); }
+  }
+
   async function logout() {
     try { await api('/session', { method: 'DELETE' }); onLogout(); } catch (err) { fail(err); }
   }
@@ -103,6 +117,21 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
       </header>
 
       <main className="desk-lists">
+        {data.refunds.length > 0 && (
+          <section className="refunds">
+            <h2>Perlu dikembalikan</h2>
+            <p>Uangnya masuk setelah waktu bayar habis, dan jamnya sudah diambil orang lain atau sudah lewat. Kembalikan lewat dasbor Midtrans atau transfer, lalu tandai di sini.</p>
+            <ul className="rows">
+              {data.refunds.map((r) => (
+                <li key={r.orderId}>
+                  <span className="time">{rupiah(r.amount)}</span>
+                  <span className="who"><b>{r.customerName}, {r.phone}</b><small>Kode {r.code}, ID Midtrans {r.transactionId}</small></span>
+                  <span className="actions"><button type="button" onClick={() => void markRefunded(r)}>Sudah dikembalikan</button></span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
           <h2>Booking hari ini</h2>
           {data.bookings.length === 0 && <p className="hint">Belum ada booking hari ini.</p>}
@@ -111,7 +140,9 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
               <li key={b.id} className={b.id === booking?.id ? 'picked' : ''}>
                 <span className="time">{range(b.startHour, b.endHour)}</span>
                 <span className="who"><b>{b.customerName}</b><small>{b.courtName}, kode {b.code}</small></span>
-                {b.status === 'paid' ? <span className="paid">Lunas</span> : (
+                {b.status === 'paid' ? <span className="paid">Lunas</span> : b.status === 'held' ? (
+                  <span className="actions"><button type="button" className="quiet" onClick={() => void cancel(b)}>Batalkan</button><span className="held">Menunggu QRIS</span></span>
+                ) : (
                   <span className="actions">
                     <button type="button" className="quiet" onClick={() => void cancel(b)}>Batalkan</button>
                     <button type="button" aria-pressed={b.id === booking?.id} onClick={() => edit(() => setBookingId(b.id === booking?.id ? null : b.id))}>
@@ -125,6 +156,7 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
         </section>
         <section>
           <h2>Barang</h2>
+          {data.products.length === 0 && <p className="hint">Belum ada barang. Isi barang pertamamu di bawah.</p>}
           <ul className="goods">
             {data.products.map((p) => {
               const left = p.stock - (cart[p.id] ?? 0);
@@ -138,6 +170,7 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
               );
             })}
           </ul>
+          <ProductForm open={data.products.length === 0} onSaved={load} onFail={fail} />
         </section>
       </main>
 
@@ -181,5 +214,31 @@ function Desk({ user, onExpired, onLogout }: StaffSession) {
         <button className="primary" disabled={!ready || busy}>{busy ? 'Mencatat…' : 'Catat pembayaran'}</button>
       </form>
     </div>
+  );
+}
+
+function ProductForm({ open, onSaved, onFail }: { open: boolean; onSaved: () => Promise<void>; onFail: (err: unknown) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form);
+    setBusy(true);
+    try {
+      await api('/staff/products', { method: 'POST', body: { name: data.get('name'), price: Number(data.get('price')), stock: Number(data.get('stock')) } });
+      form.reset();
+      await onSaved();
+    } catch (err) { onFail(err); } finally { setBusy(false); }
+  }
+  return (
+    <details className="stock" open={open || undefined}>
+      <summary>Tambah atau ubah barang</summary>
+      <form onSubmit={submit}>
+        <label>Nama barang<input name="name" required minLength={2} maxLength={40} autoComplete="off" /></label>
+        <label>Harga (Rp)<input name="price" type="number" required min={0} max={10_000_000} step={1} /></label>
+        <label>Stok<input name="stock" type="number" required min={0} max={100_000} step={1} /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+      </form>
+      <p className="hint">Nama yang sudah ada akan diperbarui harga dan stoknya.</p>
+    </details>
   );
 }
