@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
+import { context } from '@opentelemetry/api';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
@@ -10,12 +11,13 @@ import {
   findOwn, getSchedule, listBookings, lookUpBooking,
 } from './bookings.ts';
 import { venueTime } from './clock.ts';
-import type { Db } from './db.ts';
+import { traced, type Db } from './db.ts';
 import { AppError } from './errors.ts';
 import { ScheduleFeed } from './events.ts';
 import type { Midtrans } from './midtrans.ts';
 import { Payments } from './payments.ts';
 import { getReport } from './report.ts';
+import type { RequestTrace, Telemetry } from './telemetry.ts';
 import { createSale, getSummary, listProducts, saveProduct } from './sales.ts';
 
 const COOKIE = 'gor_session';
@@ -58,11 +60,30 @@ const notification = z.object({
   order_id: z.string().max(50), status_code: z.string().max(3), gross_amount: z.string().max(20), signature_key: z.string().regex(/^[0-9a-f]{128}$/i),
 });
 
-export interface AppOptions { db: Db; gateway?: Midtrans | null; now?: () => Date; secureCookie?: boolean; limits?: boolean; logger?: boolean; behindProxy?: boolean; live?: boolean; serveWeb?: boolean }
+export interface AppOptions { db: Db; gateway?: Midtrans | null; telemetry?: Telemetry; now?: () => Date; secureCookie?: boolean; limits?: boolean; logger?: boolean; behindProxy?: boolean; live?: boolean; serveWeb?: boolean }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, gateway = null, now = () => new Date(), secureCookie = false, limits = true, logger = false, behindProxy = false, live = true, serveWeb = true } = options;
+  const { gateway = null, telemetry, now = () => new Date(), secureCookie = false, limits = true, logger = false, behindProxy = false, live = true, serveWeb = true } = options;
   const app = Fastify({ logger, bodyLimit: 32_768, trustProxy: behindProxy ? (_address, hop) => hop === 0 : false });
+  const db = telemetry ? traced(options.db, telemetry) : options.db;
+  if (telemetry) {
+    const requests = new WeakMap<FastifyRequest, RequestTrace>();
+    app.addHook('onRequest', (req, _reply, done) => {
+      if (!req.url.startsWith('/api/')) return done();
+      const request = telemetry.start(req.method);
+      requests.set(req, request);
+      if (request.context) context.with(request.context, done); else done();
+    });
+    // Konteksnya hilang selama isi permintaan dibaca, jadi dipasang lagi sebelum rute berjalan.
+    app.addHook('preValidation', (req, _reply, done) => {
+      const active = requests.get(req)?.context;
+      if (active) context.with(active, done); else done();
+    });
+    app.addHook('onResponse', async (req, reply) => {
+      const route = req.routeOptions.url;
+      requests.get(req)?.end(route?.includes('*') ? undefined : route, reply.statusCode);
+    });
+  }
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   const feed = new ScheduleFeed();

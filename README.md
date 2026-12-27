@@ -72,6 +72,12 @@ For development, `npm run dev` serves the interface on http://localhost:5173.
 
 To deploy on Vercel, connect a PostgreSQL database and set `STAFF_USERNAME` and `STAFF_PASSWORD`. The build creates the tables.
 
+## Monitoring
+
+The public site sends one trace per API request to [Telusur](https://telusur-ivory.vercel.app), where anyone can see it. A trace holds the method, route pattern, status code, duration and query names such as `SELECT bookings`. It never holds names, phone numbers, booking codes or IP addresses. See [`telemetry.ts`](src/server/telemetry.ts).
+
+Your own copy sends nothing. To trace it, set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and, if needed, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`.
+
 ## Tests
 
 ```sh

@@ -5,6 +5,7 @@ import { removeFabricatedData } from './cleanup.ts';
 import { openServer, readSchema, type Db } from './db.ts';
 import { Midtrans, midtransFromEnv } from './midtrans.ts';
 import { seedCourts, seedStaff } from './seed.ts';
+import { createTelemetry } from './telemetry.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const production = process.env.NODE_ENV === 'production';
@@ -28,8 +29,9 @@ await removeFabricatedData(db);
 await seedStaff(db, STAFF_USERNAME, STAFF_PASSWORD);
 
 // Di hosting ada satu proxy di depan aplikasi; tanpa ini batas percobaan berlaku untuk semua orang sekaligus.
-const app = await buildApp({ db, gateway: midtrans && new Midtrans(midtrans), secureCookie: production, logger: true, behindProxy: production });
-app.addHook('onClose', () => db.close());
+const telemetry = createTelemetry({ service: 'gor-cemara' });
+const app = await buildApp({ db, telemetry, gateway: midtrans && new Midtrans(midtrans), secureCookie: production, logger: true, behindProxy: production });
+app.addHook('onClose', async () => { await telemetry.flush(); await db.close(); });
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => void app.close().then(() => process.exit(0)));
 

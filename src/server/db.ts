@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import type { Telemetry } from './telemetry.ts';
 
 export interface Queryable {
   query<T>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -37,6 +38,12 @@ export function openServer(url: string, maxConnections = 10): Db {
     exec: async (sql) => { await pool.query(sql); },
     close: () => pool.end(),
   };
+}
+
+/** Database yang sama, dengan nama tiap kuerinya tercatat di jejak permintaan. */
+export function traced(db: Db, telemetry: Telemetry): Db {
+  const wrap = (q: Queryable): Queryable => ({ query: (sql, params) => telemetry.query(sql, () => q.query(sql, params)) });
+  return { ...wrap(db), tx: (fn) => db.tx((q) => fn(wrap(q))), exec: (sql) => db.exec(sql), close: () => db.close() };
 }
 
 export function hasPgCode(err: unknown, code: string): boolean {
